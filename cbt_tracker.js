@@ -336,9 +336,8 @@
     const recent10 = entries.slice(0, 10);
     const rowsHtml = recent10.map((e, i) => {
       const fa = e.firstAttempt;
-      const la = e.latestAttempt || fa;
       const wSec = findWeakestBucket(fa.secStats);
-      const wrongList = (la.wrongItems || fa.wrongItems || []);
+      const wrongList = (fa.wrongItems || []);
       const wrongNums = wrongList.length
         ? wrongList.map((w) => `Q.${w.qNum}`).join(', ')
         : 'कोई गलत नहीं';
@@ -348,6 +347,9 @@
             return `<div style="padding:4px 0; border-bottom:1px dashed #fecaca;"><strong>Q.${w.qNum}</strong> [${w.section}]${ansInfo} — ${w.topic || ''}</div>`;
           }).join('')
         : '<div style="color:#15803d; font-weight:700;">🎉 इस प्रयास में एक भी प्रश्न गलत नहीं हुआ!</div>';
+      const reattemptBtn = (e.attemptCount > 1)
+        ? `<br/><button type="button" class="cbt-trim-reattempt" data-testid="${e.testId}" style="margin-top:3px; background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:4px; padding:1px 5px; font-size:0.7rem; font-weight:700; cursor:pointer;">↺ री-अटेम्प्ट हटाएँ</button>`
+        : '';
 
       return `
         <tr style="border-bottom:1px solid #e2e8f0;">
@@ -356,13 +358,13 @@
           <td style="padding:8px 6px; text-align:center;">+${fa.correct} / <span style="color:#dc2626;">-${fa.wrong}</span> / ${fa.skipped}</td>
           <td style="padding:8px 6px; text-align:center; font-weight:700;">${fa.accuracy}%</td>
           <td style="padding:8px 6px; font-size:0.8rem; color:#b91c1c;">${wSec ? `${wSec.name} (${wSec.accuracy}%)` : '-'}</td>
-          <td style="padding:8px 6px; text-align:center; font-size:0.78rem; color:#64748b;">${formatDateShort(fa.timestamp)}<br/>(${e.attemptCount}x)</td>
+          <td style="padding:8px 6px; text-align:center; font-size:0.78rem; color:#64748b;">${formatDateShort(fa.timestamp)}<br/>(${e.attemptCount}x)${reattemptBtn}</td>
         </tr>
         <tr style="background:#fff5f5; border-bottom:1px solid #e2e8f0;">
           <td colspan="6" style="padding:6px 10px; font-size:0.8rem;">
-            <details>
+            <details open>
               <summary style="cursor:pointer; font-weight:700; color:#b91c1c;">
-                ❌ गलत हुए प्रश्न (${wrongList.length}): ${wrongNums} <span style="font-weight:500; color:#475569;">(विवरण देखने हेतु क्लिक करें)</span>
+                ❌ First Attempt में गलत हुए प्रश्न (${wrongList.length}): ${wrongNums}
               </summary>
               <div style="margin-top:6px; padding:6px 8px; background:#ffffff; border:1px solid #fecaca; border-radius:6px; line-height:1.5;">
                 ${wrongDetailsHtml}
@@ -461,9 +463,8 @@
         if (!list.length) { alert('कोई टेस्ट रिकॉर्ड उपलब्ध नहीं है।'); return; }
         const lines = list.map((e) => {
           const fa = e.firstAttempt;
-          const la = e.latestAttempt || fa;
-          const wl = (la.wrongItems || fa.wrongItems || []).map((w) => `Q.${w.qNum} (${w.section}: ${w.topic})`).join('; ');
-          return `• ${e.title} | First Attempt: ${fa.score}/${fa.maxScore} (${fa.accuracy}%) | Wrong (${(la.wrongItems || fa.wrongItems || []).length}): ${wl || 'None'}`;
+          const wl = (fa.wrongItems || []).map((w) => `Q.${w.qNum} (${w.section}: ${w.topic})`).join('; ');
+          return `• ${e.title} | First Attempt: ${fa.score}/${fa.maxScore} (${fa.accuracy}%) | Wrong (${(fa.wrongItems || []).length}): ${wl || 'None'}`;
         });
         const report = lines.join('\n');
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -489,7 +490,21 @@
         }
       };
     }
-    document.getElementById('cbtDashBody').innerHTML = renderAggregateStats(loadStore());
+    const dashBody = document.getElementById('cbtDashBody');
+    dashBody.innerHTML = renderAggregateStats(loadStore());
+    dashBody.querySelectorAll('.cbt-trim-reattempt').forEach((btn) => {
+      btn.onclick = () => {
+        const tid = btn.getAttribute('data-testid');
+        const st = loadStore();
+        if (st.tests && st.tests[tid]) {
+          st.tests[tid].attempts = [st.tests[tid].firstAttempt];
+          st.tests[tid].latestAttempt = st.tests[tid].firstAttempt;
+          st.tests[tid].attemptCount = 1;
+          saveStore(st);
+          openTrackerDashboard();
+        }
+      };
+    });
     modal.style.display = 'flex';
   }
 
