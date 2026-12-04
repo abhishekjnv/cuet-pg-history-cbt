@@ -112,7 +112,9 @@
           qNum: q.id || q.num || (i + 1),
           section: sec,
           type: qtype,
-          topic: q.topic || rawQ.slice(0, 70)
+          userAns: userAns,
+          correctAns: realAns,
+          topic: q.topic || rawQ.slice(0, 90)
         });
       }
     }
@@ -211,6 +213,12 @@
     }
     if (weakestType) {
       html += `<br/>🎯 <strong>कमजोर प्रश्न-प्रकार:</strong> ${weakestType.name} (${weakestType.accuracy}% सटीकता)`;
+    }
+    const wList = currentResult.wrongItems || [];
+    if (wList.length) {
+      html += `<br/>❌ <strong>गलत हुए प्रश्न (${wList.length}):</strong> ${wList.map((w) => `Q.${w.qNum}`).join(', ')}`;
+    } else {
+      html += `<br/>🌟 <strong>बधाई! एक भी प्रश्न गलत नहीं हुआ!</strong>`;
     }
     html += `<div style="margin-top:8px;"><a href="index.html?openDashboard=1" style="display:inline-block; background:#1d4ed8; color:#fff; text-decoration:none; padding:5px 12px; border-radius:6px; font-weight:700; font-size:0.82rem;">📊 सभी टेस्ट का पूरा रिकॉर्ड व कमजोरियाँ देखें</a></div>`;
     banner.innerHTML = html;
@@ -328,7 +336,19 @@
     const recent10 = entries.slice(0, 10);
     const rowsHtml = recent10.map((e, i) => {
       const fa = e.firstAttempt;
+      const la = e.latestAttempt || fa;
       const wSec = findWeakestBucket(fa.secStats);
+      const wrongList = (la.wrongItems || fa.wrongItems || []);
+      const wrongNums = wrongList.length
+        ? wrongList.map((w) => `Q.${w.qNum}`).join(', ')
+        : 'कोई गलत नहीं';
+      const wrongDetailsHtml = wrongList.length
+        ? wrongList.map((w) => {
+            const ansInfo = (w.userAns && w.correctAns) ? ` <span style="color:#475569;">(आपका: ${w.userAns} | सही: <strong style="color:#15803d;">${w.correctAns}</strong>)</span>` : '';
+            return `<div style="padding:4px 0; border-bottom:1px dashed #fecaca;"><strong>Q.${w.qNum}</strong> [${w.section}]${ansInfo} — ${w.topic || ''}</div>`;
+          }).join('')
+        : '<div style="color:#15803d; font-weight:700;">🎉 इस प्रयास में एक भी प्रश्न गलत नहीं हुआ!</div>';
+
       return `
         <tr style="border-bottom:1px solid #e2e8f0;">
           <td style="padding:8px 6px; font-weight:700;">${i + 1}. ${e.title}</td>
@@ -337,6 +357,18 @@
           <td style="padding:8px 6px; text-align:center; font-weight:700;">${fa.accuracy}%</td>
           <td style="padding:8px 6px; font-size:0.8rem; color:#b91c1c;">${wSec ? `${wSec.name} (${wSec.accuracy}%)` : '-'}</td>
           <td style="padding:8px 6px; text-align:center; font-size:0.78rem; color:#64748b;">${formatDateShort(fa.timestamp)}<br/>(${e.attemptCount}x)</td>
+        </tr>
+        <tr style="background:#fff5f5; border-bottom:1px solid #e2e8f0;">
+          <td colspan="6" style="padding:6px 10px; font-size:0.8rem;">
+            <details>
+              <summary style="cursor:pointer; font-weight:700; color:#b91c1c;">
+                ❌ गलत हुए प्रश्न (${wrongList.length}): ${wrongNums} <span style="font-weight:500; color:#475569;">(विवरण देखने हेतु क्लिक करें)</span>
+              </summary>
+              <div style="margin-top:6px; padding:6px 8px; background:#ffffff; border:1px solid #fecaca; border-radius:6px; line-height:1.5;">
+                ${wrongDetailsHtml}
+              </div>
+            </details>
+          </td>
         </tr>
       `;
     }).join('');
@@ -411,7 +443,8 @@
           </div>
           <div id="cbtDashBody" style="padding:16px; overflow-y:auto;"></div>
           <div style="background:#f8fafc; border-top:1px solid #e2e8f0; padding:10px 16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <div style="display:flex; gap:8px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="copyTrackerReport" style="background:#059669; color:#fff; border:none; padding:7px 12px; border-radius:6px; font-weight:700; font-size:0.82rem; cursor:pointer;">📋 Copy Wrong Questions Report</button>
               <button id="exportTrackerJson" style="background:#0284c7; color:#fff; border:none; padding:7px 12px; border-radius:6px; font-weight:700; font-size:0.82rem; cursor:pointer;">📥 Export Backup (JSON)</button>
               <button id="clearTrackerBtn" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; padding:7px 12px; border-radius:6px; font-weight:700; font-size:0.82rem; cursor:pointer;">🗑️ रिकॉर्ड रीसेट करें</button>
             </div>
@@ -422,6 +455,23 @@
       document.body.appendChild(modal);
       document.getElementById('closeDashBtn').onclick = () => { modal.style.display = 'none'; };
       document.getElementById('closeDashFooterBtn').onclick = () => { modal.style.display = 'none'; };
+      document.getElementById('copyTrackerReport').onclick = () => {
+        const st = loadStore();
+        const list = Object.values(st.tests || {}).sort((a, b) => new Date(b.latestAttempt.timestamp) - new Date(a.latestAttempt.timestamp));
+        if (!list.length) { alert('कोई टेस्ट रिकॉर्ड उपलब्ध नहीं है।'); return; }
+        const lines = list.map((e) => {
+          const fa = e.firstAttempt;
+          const la = e.latestAttempt || fa;
+          const wl = (la.wrongItems || fa.wrongItems || []).map((w) => `Q.${w.qNum} (${w.section}: ${w.topic})`).join('; ');
+          return `• ${e.title} | First Attempt: ${fa.score}/${fa.maxScore} (${fa.accuracy}%) | Wrong (${(la.wrongItems || fa.wrongItems || []).length}): ${wl || 'None'}`;
+        });
+        const report = lines.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(report).then(() => alert('रिपोर्ट कॉपी हो गई! अब आप इसे चैट में पेस्ट कर सकते हैं।')).catch(() => prompt('नीचे से कॉपी करें:', report));
+        } else {
+          prompt('नीचे से कॉपी करें:', report);
+        }
+      };
       document.getElementById('exportTrackerJson').onclick = () => {
         const data = JSON.stringify(loadStore(), null, 2);
         const blob = new Blob([data], { type: 'application/json' });
